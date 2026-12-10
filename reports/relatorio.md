@@ -83,7 +83,44 @@ O R² de 0,1225 parece "algum sinal" — mas é um split sortudo. Variando só a
 
 É o exemplo clássico de por que um único split não é avaliação: com 100 pontos e ruído puro, a divisão escolhida decide o resultado. A referência também não faz EDA, não analisa resíduos e não entrega o modelo (o enunciado pede API, Gradio ou Streamlit).
 
-## 6. Extrapolação
+## 6. Estabilidade e previsões
+
+Os coeficientes do grau 2 foram estimados em 5 folds. **4 dos 9 termos trocam de sinal** (44,44%): um coeficiente que muda de direção conforme o pedaço da amostra não descreve relação, descreve ruído.
+
+| Termo | Média | Desvio | Mínimo | Máximo |
+| --- | --- | --- | --- | --- |
+| x0 | 57,77 | 242,06 | -281,71 | 392,28 |
+| x1 x2 | -280,27 | 169,60 | -567,77 | -120,00 |
+| x1^2 | -118,91 | 158,69 | -351,29 | 81,48 |
+| x0 x1 | -195,17 | 157,65 | -364,48 | 51,94 |
+| x1 | 276,53 | 156,68 | 61,92 | 482,79 |
+
+**Importância por permutação no teste** (no treino, um modelo flexível consegue explorar ruído e toda feature parece importante):
+
+| Feature | Importância média | Desvio |
+| --- | --- | --- |
+| numero_de_vendas | 0,0365 | 0,0833 |
+| fator_sazonal | 0,0303 | 0,1136 |
+| tempo_de_experiencia | -0,1019 | 0,1434 |
+
+Os valores são compatíveis com zero — um deles negativo. Remover uma feature do modelo chega a **melhorar** a R² de teste, o que só acontece quando a feature não carrega informação.
+
+**Resíduos do modelo entregue:** desvio de R$ 2.544,73, mínimo R$ -3.979,58 e máximo R$ 4.828,07. Shapiro-Wilk: rejeita-se a normalidade (p ≤ 0,05) (p = 0,0010). Faz sentido: com o baseline de média, o resíduo é o próprio alvo deslocado — uniforme, não normal. A suposição clássica não se verifica, e não importa: o modelo não faz inferência sobre coeficientes.
+
+### Previsões comparadas
+
+Para o vendedor do enunciado (80, 150, 8), que está fora do intervalo observado:
+
+| Modelo | Previsão |
+| --- | --- |
+| Média (entregue) | R$ 5.112,94 |
+| Grau 1 | R$ 5.912,77 |
+| Grau 2 | R$ 3.546,05 |
+| Grau 4 | R$ 81.732,78 |
+
+O grau 4 responde R$ 81.732,78 para um vendedor cujo máximo observado na base é R$ 9.941,02. É a diferença entre interpolar e extrapolar — e a razão pela qual o modelo entregue não usa grau alto.
+
+## 7. Extrapolação
 
 Polinômio de grau alto fora do intervalo observado diverge. A referência prevê com 80 meses, 150 vendas e sazonalidade 8 — 150 vendas está **fora** do máximo observado. O efeito:
 
@@ -95,7 +132,7 @@ Polinômio de grau alto fora do intervalo observado diverge. A referência prev�
 
 O grau 4 chega a valores de ordem de grandeza absurda, enquanto o máximo observado é R$ 9.941,02. Um modelo que só viu até certo ponto não tem informação para dizer o que acontece depois dele.
 
-## 7. O modelo escolhido e a entrega
+## 8. O modelo escolhido e a entrega
 
 Como nenhum grau supera o baseline, o modelo entregue é **Baseline (média)**: prevê a média histórica para qualquer vendedor. É o modelo com melhor R² de validação e o único cuja previsão não é ficção.
 
@@ -105,14 +142,14 @@ A entrega segue o enunciado com **API (FastAPI) + interface Streamlit**:
 - `receita app` sobe a interface que consome a API
 - `GET /modelo` devolve a comparação de graus e o aviso de que o modelo não tem poder preditivo — a transparência fica no contrato, não só na documentação
 
-## 8. Limitações
+## 9. Limitações
 
 - A conclusão vale para **este** dataset. Outro conjunto com relação real (preço, região, produto) teria outro resultado.
 - Ausência de sinal foi testada com Pearson, Spearman, informação mútua, random forest e permutação. Nenhum método prova ausência absoluta; todos concordam aqui.
 - A receita uniforme entre 1.000 e 10.000 sugere geração aleatória — vale confirmar com quem produziu a base antes de usar em produção.
 - O modelo de média é honesto, mas inútil para decisão individual: para qualquer vendedor, a previsão é a mesma.
 
-## 9. Figuras
+## 10. Figuras
 
 ### Distribuição das variáveis
 
@@ -138,11 +175,19 @@ A entrega segue o enunciado com **API (FastAPI) + interface Streamlit**:
 
 ![Grau 4 dentro e fora do intervalo observado](extrapolacao.png)
 
+### Previsão comparada por modelo
+
+![Previsão comparada por modelo](previsoes_comparadas.png)
+
+### Coeficientes do grau 2 entre folds
+
+![Coeficientes do grau 2 entre folds](coeficientes_entre_folds.png)
+
 ### Distribuição nula do teste de permutação
 
 ![Distribuição nula do teste de permutação](permutacao.png)
 
-## 10. Como rodar
+## 11. Como rodar
 
 ```bash
 pip install -e ".[dev]"

@@ -39,6 +39,15 @@ ruído.
 Quanto mais flexível o polinômio, pior fora da amostra. R² negativo significa
 **pior que prever a média**.
 
+## Estabilidade dos coeficientes
+
+O grau 2 tem 9 termos. Estimando em 5 folds, **4 deles trocam de sinal** conforme o
+pedaço da amostra — um coeficiente que muda de direção não descreve relação.
+
+E a importância por permutação **no teste** confirma: as três features ficam
+compatíveis com zero (uma negativa). No treino, um modelo flexível consegue explorar
+ruído e toda feature pareceria importante — por isso a medição é no teste.
+
 ## O que a referência faz de diferente
 
 A resolução oficial usa apenas grau 2, sem padronização, com **um único split**
@@ -62,6 +71,8 @@ grau alto fora do intervalo diverge:
 | --- | --- | --- | --- |
 | 80, 150, 8 | R$ 5.912,77 | R$ 3.546,05 | **R$ 81.732,78** |
 | 200, 300, 10 | R$ 6.823,90 | −R$ 22.056,29 | **R$ 3.635.865,28** |
+
+A previsão também é comparável por modelo na CLI: `receita comparar --tempo 80 --vendas 150 --sazonal 8`.
 
 O máximo observado é R$ 9.941,02. Um modelo que viu até certo ponto não sabe o
 que acontece depois dele.
@@ -109,12 +120,12 @@ src/receita/
   modelos.py       pipelines por grau, CV, baseline, permutação
   extrapolacao.py  previsão dentro e fora do intervalo observado
   persistencia.py  modelo.joblib + model_card.json
-  graficos.py      7 figuras
+  graficos.py      9 figuras
   relatorio.py     reports/relatorio.md
   api.py           FastAPI (/health, /modelo, /prever)
   app.py           interface Streamlit
   cli.py           receita resumo | relatorio | prever | treinar | api | app
-tests/             51 testes (incluindo API com TestClient)
+tests/             69 testes (incluindo API com TestClient)
 notebooks/         desafio.ipynb executado
 deploy/            Dockerfiles + docker-compose
 ```
@@ -130,6 +141,8 @@ deploy/            Dockerfiles + docker-compose
   domina numericamente.
 - **Modelo escolhido pela validação, não pelo treino**: o grau 4 tem o melhor R²
   de treino (0,29) e o pior de validação (−38).
+- **Estabilidade como critério**: termo que troca de sinal entre folds é ruído, não relação.
+- **Importância por permutação no teste**: no treino, modelo flexível explora ruído.
 
 ## Limitações
 

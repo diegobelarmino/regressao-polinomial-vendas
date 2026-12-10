@@ -12,9 +12,10 @@ def test_relatorio_tem_as_secoes(tmp_path):
         "3. Comparação de modelos",
         "4. Teste de permutação",
         "5. O que a resolução de referência faz",
-        "6. Extrapolação",
-        "7. O modelo escolhido e a entrega",
-        "8. Limitações",
+        "6. Estabilidade e previsões",
+        "7. Extrapolação",
+        "8. O modelo escolhido e a entrega",
+        "9. Limitações",
     ):
         assert secao.lower() in texto.lower()
 
@@ -33,19 +34,22 @@ def test_relatorio_compara_com_a_referencia(tmp_path):
     assert "semente" in texto
 
 
-def test_relatorio_gera_sete_figuras(tmp_path):
+def test_relatorio_gera_nove_figuras(tmp_path):
     gerar_relatorio(tmp_path / "relatorio.md", tmp_path / "figuras")
 
-    pngs = sorted(p.name for p in (tmp_path / "figuras").glob("*.png"))
-    assert pngs == [
+    pngs = {p.name for p in (tmp_path / "figuras").glob("*.png")}
+    assert pngs == {
+        "coeficientes_entre_folds.png",
         "dispersao_features.png",
         "distribuicoes.png",
         "extrapolacao.png",
         "heatmap.png",
         "permutacao.png",
+        "previsoes_comparadas.png",
         "r2_por_modelo.png",
         "real_previsto.png",
-    ]
+    }
+    assert len(pngs) == 9
 
 
 def test_sem_figuras_nao_cria_pasta(tmp_path):
@@ -80,3 +84,12 @@ def test_cli_treinar_salva_modelo_e_card(tmp_path, capsys):
     assert (tmp_path / "modelo.joblib").exists()
     assert (tmp_path / "model_card.json").exists()
     assert "model card" in capsys.readouterr().out
+
+
+def test_cli_comparar(capsys):
+    codigo = main(["comparar", "--tempo", "80", "--vendas", "150", "--sazonal", "8"])
+    saida = capsys.readouterr().out
+
+    assert codigo == 0
+    assert "Grau 4" in saida
+    assert "fora do intervalo observado: sim" in saida

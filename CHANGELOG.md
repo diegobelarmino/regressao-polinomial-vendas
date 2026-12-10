@@ -6,6 +6,14 @@ projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+
+- Análise de estabilidade dos coeficientes do grau 2 entre folds, com contagem de
+  termos que trocam de sinal e figura correspondente.
+- Importância por permutação medida no conjunto de teste.
+- Diagnóstico de resíduos do modelo entregue (Shapiro-Wilk, com guarda de aplicabilidade).
+- Comando `receita comparar` e figura de previsões por modelo para um vendedor.
+
 ## [0.1.0] - 2026-12-10
 
 ### Adicionado

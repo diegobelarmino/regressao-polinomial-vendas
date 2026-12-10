@@ -5,6 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from .dados import ALVO, COLUNAS, carregar
+from .estabilidade import (
+    coeficientes_por_fold,
+    importancia_por_permutacao,
+    resumo_estabilidade,
+    termos_instaveis,
+)
 from .extrapolacao import prever_faixas
 from .graficos import gerar_todas
 from .modelos import (
@@ -17,6 +23,8 @@ from .modelos import (
     treinar_final,
 )
 from .perfil import correlacoes, descritivas, informacao_mutua, outliers_iqr, teste_uniforme
+from .residuos import calcular, normalidade
+from .residuos import resumo as resumo_residuos
 
 CAMINHO_PADRAO = "data/raw/sales_data.csv"
 GRAUS = (1, 2, 3, 4)
@@ -70,6 +78,15 @@ def gerar_relatorio(
     sementes = r2_em_sementes(base)
     faixas = prever_faixas(base, graus=(1, 2, 4))
     ks = teste_uniforme(base)
+    coefs = coeficientes_por_fold(base, grau=2)
+    estabilidade = resumo_estabilidade(coefs)
+    instaveis = termos_instaveis(coefs)
+    importancia = importancia_por_permutacao(base, grau=2)
+    residuos_modelo = calcular(real, previsto)
+    resumo_res = resumo_residuos(residuos_modelo)
+    norm = normalidade(residuos_modelo)
+    ponto_referencia = (80.0, 150.0, 8.0)
+    linha_referencia = prever_faixas(base, graus=(1, 2, 4), pontos=(ponto_referencia,)).iloc[0]
     mi = informacao_mutua(base)
     corr = correlacoes(base)
     outliers = outliers_iqr(base)
@@ -84,6 +101,9 @@ def gerar_relatorio(
             grau_extrapolacao=4,
             nulos=nulos,
             observado=observado,
+            coeficientes=coefs,
+            linha_referencia=linha_referencia,
+            ponto_referencia=str(linha_referencia["ponto"]),
             pasta=Path(pasta_figuras),
         )
 
@@ -249,7 +269,82 @@ def gerar_relatorio(
         "Streamlit).\n"
     )
 
-    adicionar("## 6. Extrapolação\n")
+    adicionar("## 6. Estabilidade e previsões\n")
+    adicionar(
+        f"Os coeficientes do grau 2 foram estimados em {len(coefs.columns)} folds. "
+        f"**{estabilidade.trocas_de_sinal} dos {estabilidade.termos} termos trocam de sinal** "
+        f"({_fixo(estabilidade.taxa_de_instabilidade * 100, 2)}%): um coeficiente que muda de "
+        "direção conforme o pedaço da amostra não descreve relação, descreve ruído.\n"
+    )
+    adicionar(
+        _tabela(
+            ["Termo", "Média", "Desvio", "Mínimo", "Máximo"],
+            [
+                [
+                    str(indice),
+                    _num(float(linha["media"])),
+                    _num(float(linha["desvio"])),
+                    _num(float(linha["minimo"])),
+                    _num(float(linha["maximo"])),
+                ]
+                for indice, linha in instaveis.head(5).iterrows()
+            ],
+        )
+    )
+    adicionar(
+        "\n**Importância por permutação no teste** (no treino, um modelo flexível "
+        "consegue explorar ruído e toda feature parece importante):\n"
+    )
+    adicionar(
+        _tabela(
+            ["Feature", "Importância média", "Desvio"],
+            [
+                [
+                    str(linha["feature"]),
+                    _fixo(float(linha["media"])),
+                    _fixo(float(linha["desvio"])),
+                ]
+                for _, linha in importancia.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        "\nOs valores são compatíveis com zero — um deles negativo. Remover uma feature "
+        "do modelo chega a **melhorar** a R² de teste, o que só acontece quando a feature "
+        "não carrega informação.\n"
+    )
+    adicionar(
+        f"**Resíduos do modelo entregue:** desvio de {_brl(resumo_res['desvio'])}, "
+        f"mínimo {_brl(resumo_res['minimo'])} e máximo {_brl(resumo_res['maximo'])}. "
+        f"Shapiro-Wilk: {norm.conclusao} (p = {_fixo(norm.shapiro_p or 0)}). "
+        "Faz sentido: com o baseline de média, o resíduo é o próprio alvo deslocado — "
+        "uniforme, não normal. A suposição clássica não se verifica, e não importa: "
+        "o modelo não faz inferência sobre coeficientes.\n"
+    )
+    adicionar("### Previsões comparadas\n")
+    adicionar(
+        f"Para o vendedor do enunciado ({linha_referencia['ponto']}), que está fora do "
+        "intervalo observado:\n"
+    )
+    adicionar(
+        _tabela(
+            ["Modelo", "Previsão"],
+            [
+                ["Média (entregue)", _brl(float(linha_referencia["media_do_alvo"]))],
+                ["Grau 1", _brl(float(linha_referencia["grau_1"]))],
+                ["Grau 2", _brl(float(linha_referencia["grau_2"]))],
+                ["Grau 4", _brl(float(linha_referencia["grau_4"]))],
+            ],
+        )
+    )
+    adicionar(
+        f"\nO grau 4 responde {_brl(float(linha_referencia['grau_4']))} para um vendedor "
+        f"cujo máximo observado na base é {_brl(float(base[ALVO].max()))}. É a diferença "
+        "entre interpolar e extrapolar — e a razão pela qual o modelo entregue não usa "
+        "grau alto.\n"
+    )
+
+    adicionar("## 7. Extrapolação\n")
     adicionar(
         "Polinômio de grau alto fora do intervalo observado diverge. A referência prevê "
         "com 80 meses, 150 vendas e sazonalidade 8 — 150 vendas está **fora** do máximo "
@@ -284,7 +379,7 @@ def gerar_relatorio(
         "viu até certo ponto não tem informação para dizer o que acontece depois dele.\n"
     )
 
-    adicionar("## 7. O modelo escolhido e a entrega\n")
+    adicionar("## 8. O modelo escolhido e a entrega\n")
     adicionar(
         f"Como nenhum grau supera o baseline, o modelo entregue é **{melhor.nome}**: "
         "prevê a média histórica para qualquer vendedor. É o modelo com melhor R² de "
@@ -298,7 +393,7 @@ def gerar_relatorio(
         "poder preditivo — a transparência fica no contrato, não só na documentação\n"
     )
 
-    adicionar("## 8. Limitações\n")
+    adicionar("## 9. Limitações\n")
     adicionar(
         "- A conclusão vale para **este** dataset. Outro conjunto com relação real "
         "(preço, região, produto) teria outro resultado.\n"
@@ -312,7 +407,7 @@ def gerar_relatorio(
     )
 
     if figuras:
-        adicionar("## 9. Figuras\n")
+        adicionar("## 10. Figuras\n")
         legendas = {
             "distribuicoes": "Distribuição das variáveis",
             "heatmap": "Correlação entre as variáveis",
@@ -321,12 +416,14 @@ def gerar_relatorio(
             "real_previsto": "Real × previsto do modelo escolhido",
             "extrapolacao": "Grau 4 dentro e fora do intervalo observado",
             "permutacao": "Distribuição nula do teste de permutação",
+            "previsoes": "Previsão comparada por modelo",
+            "coeficientes": "Coeficientes do grau 2 entre folds",
         }
         for chave, caminho in figuras.items():
             adicionar(f"### {legendas.get(chave, chave)}\n")
             adicionar(f"![{legendas.get(chave, chave)}]({Path(caminho).name})\n")
 
-    adicionar("## 10. Como rodar\n")
+    adicionar("## 11. Como rodar\n")
     adicionar(
         "```bash\n"
         'pip install -e ".[dev]"\n'

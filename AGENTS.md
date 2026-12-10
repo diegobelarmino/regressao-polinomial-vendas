@@ -24,6 +24,8 @@ ruff check .
 - O aviso de "modelo sem poder preditivo" faz parte do contrato da API — não
   remover de `/modelo` nem de `/prever`.
 - Escala sempre antes do `PolynomialFeatures`.
+- Coeficiente só é interpretável se sobrevive à troca de fold; reportar instabilidade.
+- Importância por permutação é medida no teste, nunca no treino.
 - Mudança de comportamento exige teste.
 
 ## Estrutura

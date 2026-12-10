@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from .dados import carregar
+from .extrapolacao import prever_faixas
 from .modelos import comparar_modelos, melhor_candidato, teste_permutacao, treinar_final
 from .perfil import correlacoes, informacao_mutua
 from .persistencia import salvar_modelo
@@ -33,6 +34,36 @@ def _comando_resumo(args: argparse.Namespace) -> int:
     for _, linha in tabela.iterrows():
         print(f"  {linha['nome']:<22} R² CV {linha['r2_cv']:8.4f}  MAE R$ {linha['mae_cv']:10.2f}")
     print("\nsem sinal: as features não explicam a receita")
+    return 0
+
+
+def _comando_comparar(args: argparse.Namespace) -> int:
+    base = carregar(args.dados)
+    linha = prever_faixas(
+        base, graus=(1, 2, 4), pontos=((args.tempo, args.vendas, args.sazonal),)
+    ).iloc[0]
+
+    print(f"vendedor: {args.tempo:g} meses, {args.vendas:g} vendas, sazonalidade {args.sazonal}")
+    print(f"fora do intervalo observado: {'sim' if linha['fora_do_intervalo'] else 'não'}")
+    print()
+    for rotulo, coluna in (
+        ("Média (entregue)", "media_do_alvo"),
+        ("Grau 1", "grau_1"),
+        ("Grau 2", "grau_2"),
+        ("Grau 4", "grau_4"),
+    ):
+        valor = float(linha[coluna])
+        print(
+            f"  {rotulo:<18} R$ {valor:12,.2f}".replace(",", "X")
+            .replace(".", ",")
+            .replace("X", ".")
+        )
+    maximo = (
+        f"{base['receita_em_reais'].max():,.2f}".replace(",", "X")
+        .replace(".", ",")
+        .replace("X", ".")
+    )
+    print(f"\nmáximo observado na base: R$ {maximo}")
     return 0
 
 
@@ -124,6 +155,13 @@ def _construir_parser() -> argparse.ArgumentParser:
     treinar.add_argument("--dados", default=CAMINHO_PADRAO)
     treinar.add_argument("--saida", default="models")
     treinar.set_defaults(func=_comando_treinar)
+
+    comparar = sub.add_parser("comparar", help="Compara a previsão de cada grau para um vendedor.")
+    comparar.add_argument("--tempo", type=float, required=True)
+    comparar.add_argument("--vendas", type=float, required=True)
+    comparar.add_argument("--sazonal", type=int, choices=range(1, 11), required=True)
+    comparar.add_argument("--dados", default=CAMINHO_PADRAO)
+    comparar.set_defaults(func=_comando_comparar)
 
     api = sub.add_parser("api", help="Sobe a API (FastAPI + uvicorn).")
     api.add_argument("--host", default="127.0.0.1")

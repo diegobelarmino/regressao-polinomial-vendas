@@ -205,6 +205,62 @@ def permutacao(
     return _salvar(fig, destino)
 
 
+def previsoes_comparadas(
+    linha: pd.Series,
+    maximo_observado: float,
+    destino: Path,
+    ponto: str,
+) -> Path:
+    """Previsão de cada modelo para um mesmo vendedor, contra o máximo observado."""
+    _estilo()
+    modelos = ["media_do_alvo", "grau_1", "grau_2", "grau_4"]
+    rotulos = ["Média", "Grau 1", "Grau 2", "Grau 4"]
+    valores = [float(linha[modelo]) for modelo in modelos]
+    cores = [CINZA, AZUL, AZUL, LARANJA]
+
+    fig, eixo = plt.subplots(figsize=(9, 4.5))
+    barras = eixo.bar(rotulos, valores, color=cores, width=0.55)
+    eixo.bar_label(barras, fmt="R$ %.0f", padding=4, fontsize=9)
+    eixo.axhline(maximo_observado, color=LARANJA, linestyle="--", linewidth=1)
+    eixo.text(
+        3.35,
+        maximo_observado,
+        f"máximo observado\nR$ {maximo_observado:,.0f}".replace(",", "."),
+        va="bottom",
+        ha="right",
+        fontsize=8,
+        color=LARANJA,
+    )
+    eixo.set_title(f"Previsão para o vendedor ({ponto})")
+    eixo.set_ylabel("Receita prevista (R$)")
+    eixo.grid(axis="y", linestyle=":", alpha=0.6)
+    return _salvar(fig, destino)
+
+
+def coeficientes_entre_folds(
+    tabela: pd.DataFrame,
+    destino: Path,
+    quantidade: int = 6,
+) -> Path:
+    """Coeficientes dos termos mais instáveis, um ponto por fold."""
+    _estilo()
+    desvios = tabela.std(axis=1).sort_values(ascending=False)
+    termos = list(desvios.index[:quantidade])
+    folds = list(tabela.columns)
+
+    fig, eixo = plt.subplots(figsize=(9.5, 4.8))
+    for termo in termos:
+        eixo.plot(folds, tabela.loc[termo], "o-", label=termo, linewidth=1.2, markersize=5)
+    eixo.axhline(0, color=CINZA, linewidth=1)
+    eixo.set_xticks(folds)
+    eixo.set_xlabel("Fold")
+    eixo.set_ylabel("Coeficiente")
+    eixo.set_title("Coeficientes do grau 2 entre folds")
+    eixo.legend(frameon=False, fontsize=8, ncol=2)
+    eixo.grid(linestyle=":", alpha=0.6)
+    return _salvar(fig, destino)
+
+
 def gerar_todas(
     base: pd.DataFrame,
     tabela: pd.DataFrame,
@@ -213,6 +269,9 @@ def gerar_todas(
     grau_extrapolacao: int,
     nulos: np.ndarray,
     observado: float,
+    coeficientes: pd.DataFrame,
+    linha_referencia: pd.Series,
+    ponto_referencia: str,
     pasta: Path,
 ) -> dict[str, Path]:
     pasta = Path(pasta)
@@ -223,5 +282,14 @@ def gerar_todas(
         "r2_modelos": r2_por_modelo(tabela, pasta / "r2_por_modelo.png"),
         "real_previsto": real_versus_previsto(real, previsto, pasta / "real_previsto.png"),
         "extrapolacao": extrapolacao(base, grau_extrapolacao, pasta / "extrapolacao.png"),
+        "previsoes": previsoes_comparadas(
+            linha_referencia,
+            float(base["receita_em_reais"].max()),
+            pasta / "previsoes_comparadas.png",
+            ponto_referencia,
+        ),
+        "coeficientes": coeficientes_entre_folds(
+            coeficientes, pasta / "coeficientes_entre_folds.png"
+        ),
         "permutacao": permutacao(nulos, observado, pasta / "permutacao.png"),
     }
